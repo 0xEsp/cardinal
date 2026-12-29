@@ -249,11 +249,14 @@ const SAVED_TEXT = {
 function describeTool(name, args = {}) {
   // En vivo llega el resumen ({artboards: n}); en el historial, el manifiesto completo.
   const artboards = typeof args.artboards === 'number' ? args.artboards : args.manifest?.artboards?.length ?? '?';
+  const definitionChars = args.chars ?? args.content?.length;
+  const definitionDetail = definitionChars ? `${definitionChars} caracteres` : 'borrador';
   const detail = {
     review_design: `${artboards} artboards`,
     save_design: `${artboards} artboards${args.promoted ? ' · promocionado' : ''}`,
-    save_definition: `${args.chars ?? '?'} caracteres`,
-    review_definition: `${args.chars ?? '?'} caracteres`,
+    save_definition: definitionDetail,
+    review_definition: definitionDetail,
+    edit_definition: `${args.ediciones ?? args.edits?.length ?? '?'} ediciones`,
     save_doc: args.path,
     review_doc: args.path,
     read_doc: args.path,

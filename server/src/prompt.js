@@ -128,6 +128,14 @@ export function buildSystemPrompt(mode, card, { design = null, task = 'design' }
       'La lista anterior solo sirve como índice. Antes de definir o documentar, usa `search_docs` con conceptos del borrador o de la Definición IA + y después `read_doc` sobre cada documento relevante. No uses comentarios de la card como contexto de trabajo.\n\n' +
       'Lee solo lo que necesitas: en documentos de más de unos 15.000 caracteres consulta `doc_outline` y lee con `read_doc` + `section` las secciones que te afectan (search_docs indica en qué sección aparece cada resultado), en lugar del documento entero.'
   );
+  if (mode === 'define') {
+    sections.push(
+      '# Cómo se escribe la definición\n\n' +
+        '- **Primera versión:** pásala completa a `review_definition` (una sola vez); queda como borrador.\n' +
+        '- **Correcciones:** `edit_definition`, enviando solo los fragmentos o secciones que cambian. Nunca reenvíes la definición entera. Corrige juntas todas las incidencias antes de volver a revisar.\n' +
+        '- **Revisar y guardar:** `review_definition` y `save_definition` sin content trabajan sobre el borrador.'
+    );
+  }
   if (mode === 'document') {
     sections.push(
       '# Cómo se escribe un documento\n\n' +
@@ -253,32 +261,42 @@ export function toolsForMode(mode) {
       },
     },
   };
-  const reviewDefinitionTool = {
-    type: 'function',
-    function: {
-      name: 'review_definition',
-      description:
-        'Ejecuta una revisión estructural y semántica independiente de una definición candidata. Es obligatorio usarla antes de save_definition; no guarda nada.',
-      parameters: {
-        type: 'object',
-        properties: { content: { type: 'string', description: 'Definición completa candidata en markdown' } },
-        required: ['content'],
+  // Las tres comparten borrador: el texto completo se envía una vez y después solo los cambios.
+  const definitionTools = [
+    {
+      type: 'function',
+      function: {
+        name: 'edit_definition',
+        description:
+          'Modifica la definición de la card enviando solo lo que cambia. Parte del borrador en curso o, si no hay, de la definición guardada. Las ediciones se acumulan en el borrador (no se guarda nada todavía). Es la forma de corregir lo que pida review_definition: no reenvíes la definición entera.',
+        parameters: { type: 'object', properties: { edits: EDITS_SCHEMA }, required: ['edits'] },
       },
     },
-  };
-  const saveDefinitionTool = {
-    type: 'function',
-    function: {
-      name: 'save_definition',
-      description:
-        'Guarda la definición completa de la card (markdown). Solo funciona después de que review_definition haya aprobado exactamente este contenido. Sobreescribe la definición anterior si existía y no toca el borrador.',
-      parameters: {
-        type: 'object',
-        properties: { content: { type: 'string', description: 'Definición completa en markdown' } },
-        required: ['content'],
+    {
+      type: 'function',
+      function: {
+        name: 'review_definition',
+        description:
+          'Revisión estructural y semántica independiente del borrador de la definición. Obligatoria antes de save_definition; no guarda nada. Pasa content solo para crear el borrador (la primera vez); tras edit_definition, llámala sin content.',
+        parameters: {
+          type: 'object',
+          properties: { content: { type: 'string', description: 'Solo la primera vez: definición completa en markdown' } },
+        },
       },
     },
-  };
+    {
+      type: 'function',
+      function: {
+        name: 'save_definition',
+        description:
+          'Guarda en la card el borrador aprobado por review_definition; llámala sin content. Sobreescribe la definición anterior si existía y no toca el borrador de la card.',
+        parameters: {
+          type: 'object',
+          properties: { content: { type: 'string', description: 'Innecesario: se guarda el borrador revisado' } },
+        },
+      },
+    },
+  ];
 
   if (mode === 'design') {
     const manifestSchema = {
@@ -312,8 +330,7 @@ export function toolsForMode(mode) {
       searchDocsTool,
       docOutlineTool,
       readDocTool,
-      reviewDefinitionTool,
-      saveDefinitionTool,
+      ...definitionTools,
       {
         type: 'function',
         function: {
@@ -348,40 +365,8 @@ export function toolsForMode(mode) {
     ];
   }
 
-  if (mode === 'define') {
-    return [
-      listDocsTool,
-      searchDocsTool,
-      docOutlineTool,
-      readDocTool,
-      {
-        type: 'function',
-        function: {
-          name: 'review_definition',
-          description:
-            'Ejecuta una revisión estructural y semántica independiente de una definición candidata. Es obligatorio usarla antes de save_definition; no guarda nada.',
-          parameters: {
-            type: 'object',
-            properties: { content: { type: 'string', description: 'Definición completa candidata en markdown' } },
-            required: ['content'],
-          },
-        },
-      },
-      {
-        type: 'function',
-        function: {
-          name: 'save_definition',
-          description:
-            'Guarda la definición completa de la card (markdown). Solo funciona después de que review_definition haya aprobado exactamente este contenido. Sobreescribe la definición anterior si existía y no toca el borrador.',
-          parameters: {
-            type: 'object',
-            properties: { content: { type: 'string', description: 'Definición completa en markdown' } },
-            required: ['content'],
-          },
-        },
-      },
-    ];
-  }
+  if (mode === 'define') return [listDocsTool, searchDocsTool, docOutlineTool, readDocTool, ...definitionTools];
+
   return [
     listDocsTool,
     searchDocsTool,
