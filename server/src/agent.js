@@ -78,7 +78,10 @@ export function getSession(cardId, slot = 'main') {
   if (sessions.has(key)) return sessions.get(key);
   const data = getSessionData(cardId, slot);
   if (data) {
-    const s = { provider: 'openrouter', ...data, cardId, slot, active: false, running: false, listeners: new Set() };
+    // Una sesión que esperaba instrucciones sigue abierta tras reiniciar el servidor: si no,
+    // un despliegue obligaría a relanzar el trabajo desde cero. Una ejecución cortada a medias no.
+    const active = data.runMeta?.status === 'waiting_input';
+    const s = { provider: 'openrouter', ...data, cardId, slot, active, running: false, listeners: new Set() };
     // Sesiones guardadas antes de Moki: el acceso a diseño era siempre de Paper.
     if (s.paperAccess && !s.designAccess) {
       s.designAccess = s.paperAccess;
@@ -1200,7 +1203,10 @@ export function stopAgent(cardId, slot = 'main') {
   s.active = false;
   s.abortController?.abort();
   emit(s, { type: 'status', running: s.running, active: false });
-  if (!s.running) persist(s);
+  if (!s.running) {
+    if (s.runMeta) s.runMeta.status = 'stopped';
+    persist(s);
+  }
   return { stopped: true };
 }
 
